@@ -22,7 +22,7 @@ app.use(express.urlencoded({ extended: true }));
 connectDB();
 
 // User routes
-app.use(cors({origin: "http://localhost:5173"}));
+app.use(cors({origin: "https://work-sync-frontend-nine.vercel.app",credentials: true}));
 app.use("/api/projects", projectRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/tasks", taskRoutes);
