@@ -1,6 +1,5 @@
 
 const User = require("../models/users");
-
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
@@ -15,7 +14,11 @@ const registerUser = async (req, res) => {
             });
         }
 
-        const existingUser = await User.findOne({ email });
+        const normalizedEmail = email.toLowerCase().trim();
+
+        const existingUser = await User.findOne({
+            email: normalizedEmail
+        });
 
         if (existingUser) {
             return res.status(400).json({
@@ -26,13 +29,13 @@ const registerUser = async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, 10);
 
         const newUser = await User.create({
-            name,
-            email,
+            name: name.trim(),
+            email: normalizedEmail,
             password: hashedPassword,
-            role
+            role: role || "employee"
         });
 
-        res.status(201).json({
+        return res.status(201).json({
             message: "User registered successfully",
             user: {
                 id: newUser._id,
@@ -43,7 +46,9 @@ const registerUser = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Registration error:", error);
+
+        return res.status(500).json({
             message: "Registration failed",
             error: error.message
         });
@@ -62,10 +67,15 @@ const loginUser = async (req, res) => {
             });
         }
 
+        const normalizedEmail = email.toLowerCase().trim();
+
         // Find user
         const user = await User.findOne({
-            email: email.toLowerCase().trim()
+            email: normalizedEmail
         });
+
+        console.log("Login email:", normalizedEmail);
+        console.log("User found:", !!user);
 
         if (!user) {
             return res.status(401).json({
@@ -79,10 +89,17 @@ const loginUser = async (req, res) => {
             user.password
         );
 
+        console.log("Password matched:", isMatch);
+
         if (!isMatch) {
             return res.status(401).json({
                 message: "Invalid email or password"
             });
+        }
+
+        // Check JWT secret
+        if (!process.env.JWT_SECRET) {
+            throw new Error("JWT_SECRET is not configured");
         }
 
         // Generate JWT token
@@ -97,7 +114,7 @@ const loginUser = async (req, res) => {
             }
         );
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Login successful",
             token,
             user: {
@@ -109,17 +126,21 @@ const loginUser = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Login error:", error);
+
+        return res.status(500).json({
             message: "Login failed",
             error: error.message
         });
     }
 };
 
+
 // Get My Profile
 const getMyProfile = async (req, res) => {
     try {
-        const user = await User.findById(req.user.id).select("-password");
+        const user = await User.findById(req.user.id)
+            .select("-password");
 
         if (!user) {
             return res.status(404).json({
@@ -127,23 +148,23 @@ const getMyProfile = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Profile fetched successfully",
             user
         });
 
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             message: error.message
         });
     }
 };
 
- // to update user profile
+
+// Update My Profile
 const updateMyProfile = async (req, res) => {
     try {
         const userId = req.user.id;
-
         const { name, email } = req.body;
 
         const user = await User.findById(userId);
@@ -154,15 +175,20 @@ const updateMyProfile = async (req, res) => {
             });
         }
 
-        if (name) user.name = name;
-        if (email) user.email = email;
+        if (name) {
+            user.name = name.trim();
+        }
+
+        if (email) {
+            user.email = email.toLowerCase().trim();
+        }
 
         await user.save();
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Profile updated successfully",
             user: {
-                _id: user._id,
+                id: user._id,
                 name: user.name,
                 email: user.email,
                 role: user.role
@@ -170,14 +196,14 @@ const updateMyProfile = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             message: error.message
         });
     }
 };
 
 
-// to  Change Password
+// Change Password
 const changePassword = async (req, res) => {
     try {
         const { currentPassword, newPassword } = req.body;
@@ -219,12 +245,12 @@ const changePassword = async (req, res) => {
 
         await user.save();
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Password changed successfully"
         });
 
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             message: error.message
         });
     }
@@ -238,21 +264,21 @@ const getAllEmployees = async (req, res) => {
             role: "employee"
         }).select("-password");
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Employees fetched successfully",
             count: employees.length,
             employees
         });
 
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             message: error.message
         });
     }
 };
 
 
- // Get Employee By ID (Admin)
+// Get Employee By ID (Admin)
 const getEmployeeById = async (req, res) => {
     try {
         const employee = await User.findOne({
@@ -266,7 +292,7 @@ const getEmployeeById = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Employee fetched successfully",
             employee
         });
@@ -278,7 +304,7 @@ const getEmployeeById = async (req, res) => {
             });
         }
 
-        res.status(500).json({
+        return res.status(500).json({
             message: error.message
         });
     }
@@ -302,8 +328,10 @@ const updateEmployee = async (req, res) => {
         }
 
         if (email) {
+            const normalizedEmail = email.toLowerCase().trim();
+
             const existingUser = await User.findOne({
-                email: email.toLowerCase().trim(),
+                email: normalizedEmail,
                 _id: { $ne: employee._id }
             });
 
@@ -312,17 +340,20 @@ const updateEmployee = async (req, res) => {
                     message: "Email already exists"
                 });
             }
+
+            employee.email = normalizedEmail;
         }
 
-        if (name) employee.name = name;
-        if (email) employee.email = email.toLowerCase().trim();
+        if (name) {
+            employee.name = name.trim();
+        }
 
         await employee.save();
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Employee updated successfully",
             employee: {
-                _id: employee._id,
+                id: employee._id,
                 name: employee.name,
                 email: employee.email,
                 role: employee.role
@@ -336,14 +367,14 @@ const updateEmployee = async (req, res) => {
             });
         }
 
-        res.status(500).json({
+        return res.status(500).json({
             message: error.message
         });
     }
 };
 
 
- // Delete Employee (Admin)
+// Delete Employee (Admin)
 const deleteEmployee = async (req, res) => {
     try {
         const employee = await User.findOne({
@@ -359,7 +390,7 @@ const deleteEmployee = async (req, res) => {
 
         await User.findByIdAndDelete(employee._id);
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Employee deleted successfully"
         });
 
@@ -370,14 +401,11 @@ const deleteEmployee = async (req, res) => {
             });
         }
 
-        res.status(500).json({
+        return res.status(500).json({
             message: error.message
         });
     }
 };
-
-
-
 
 
 module.exports = {
